@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>台股半導體產業鏈上下游關係圖</title>
+
+  <link rel="stylesheet" href="./styles.css?v=5">
+  <script defer src="./vendor/vis-network.min.js"></script>
+  <script>
+    if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('./sw.js')
+          .then(reg => console.log('Service Worker registered', reg.scope))
+          .catch(err => console.error('Service Worker registration failed', err));
+      });
+    }
+  </script>
+</head>
+
+<body>
+
+  <div class="bg-glow"></div>
+
+  <header>
+    <div class="title-area">
+      <h1>台股半導體產業鏈上下游關係圖</h1>
+      <p>動態交互式圖表：呈現上游設備/材料、中游晶圓代工與下游應用之協作網路（2026年Q2最新數據整合）</p>
+    </div>
+    <div class="filter-panel">
+      <button id="btn-all" class="filter-btn active" onclick="switchView('all', this)">全景檢視</button>
+      <button id="btn-ai" class="filter-btn" onclick="switchView('ai', this)">AI / HPC 焦點</button>
+      <button id="btn-packaging" class="filter-btn" onclick="switchView('packaging', this)">先進封裝鏈</button>
+      <button id="btn-mature" class="filter-btn" onclick="switchView('mature', this)">成熟製程協同</button>
+    </div>
+  </header>
+
+  <main>
+    <div id="network-container"></div>
+
+    <div class="legend-panel">
+      <div class="legend-item">
+        <span class="legend-dot" style="background-color: var(--color-core); box-shadow: 0 0 8px var(--color-core);"></span>
+        <span>核心</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-dot" style="background-color: var(--color-eq); box-shadow: 0 0 8px var(--color-eq);"></span>
+        <span>上游</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-dot" style="background-color: var(--color-ai); box-shadow: 0 0 8px var(--color-ai);"></span>
+        <span>下游</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-dot" style="background-color: var(--color-affiliate); box-shadow: 0 0 8px var(--color-affiliate);"></span>
+        <span>轉投資</span>
+      </div>
+      <div class="legend-item">
+        <span class="legend-dot" style="background-color: var(--color-comp); box-shadow: 0 0 8px var(--color-comp);"></span>
+        <span>競爭</span>
+      </div>
+    </div>
+
+    <div class="control-panel">
+      <details class="mobile-control-toggle" open>
+        <summary class="control-summary">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+          </svg>
+          圖表控制工具
+        </summary>
+        <div class="control-toggle-body">
+          <div class="physics-panel control-card">
+            <div class="physics-header">
+              <span class="physics-title">節點引力強度</span>
+              <span id="gravity-value" class="physics-value">150</span>
+            </div>
+            <input id="gravity-slider" class="physics-slider" type="range" min="100" max="350" step="5" value="150">
+            <div class="physics-hint">向右拉會提高節點彼此吸附程度，讓網路更緊密。</div>
+          </div>
+
+          <div class="control-card search-panel">
+            <div class="physics-header">
+              <span class="physics-title">節點搜尋</span>
+              <span id="search-count" class="physics-value">0</span>
+            </div>
+            <div class="search-row" style="position: relative;">
+              <input id="search-input" class="search-input" type="text" placeholder="輸入公司名稱、代號或關鍵字，例如 台積電 / 2330 / NVIDIA" autocomplete="off">
+              <button id="search-btn" class="search-btn" type="button">搜尋</button>
+              <div id="search-autocomplete-list" class="autocomplete-list"></div>
+            </div>
+            <div class="search-meta">
+              <span id="search-status" class="search-status">可搜尋目前圖上所有公司節點。</span>
+              <button id="search-clear" class="search-clear" type="button">清除</button>
+            </div>
+          </div>
+        </div>
+      </details>
+      <div class="instructions">
+        拖曳可移動節點，滾輪可縮放。點擊節點展示詳細供應鏈數據面板。
+      </div>
+    </div>
+
+    <div id="sidebar-overlay" onclick="closeSidebar()"></div>
+
+    <div id="company-sidebar" class="detail-sidebar">
+      <div class="drawer-handle"></div>
+      <div class="sidebar-header">
+        <span id="detail-badge" class="company-badge" style="background-color: #38bdf8; color: #0f172a;">Core</span>
+        <button class="close-btn" onclick="closeSidebar()">&times;</button>
+      </div>
+      <div class="sidebar-content">
+        <h2 id="detail-name" class="company-title">台積電 (2330)</h2>
+        <div id="detail-desc" class="company-subtitle">全球最大的晶圓代工廠，先進製程絕對主導者。</div>
+
+        <div class="info-section">
+          <h3>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"></path>
+              <polyline points="3.27 6.96 12 12.01 20.73 6.96"></polyline>
+              <line x1="12" y1="22.08" x2="12" y2="12"></line>
+            </svg>
+            產業鏈定位與主要業務
+          </h3>
+          <p id="detail-role" class="info-text">提供全方位的晶圓代工製造、光罩製造以及先進封裝(CoWoS/SoIC)整合服務，居於半導體核心樞紐。</p>
+        </div>
+
+        <div class="info-section">
+          <h3>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+              <polyline points="2 17 12 22 22 17"></polyline>
+              <polyline points="2 12 12 17 22 12"></polyline>
+            </svg>
+            核心技術與規格
+          </h3>
+          <p id="detail-tech" class="info-text">3nm (N3) 系列擴產中，2nm (N2) 與 A16 (2H26) 進展順利，CoWoS 產能年增 85% 以上。</p>
+        </div>
+
+        <div class="info-section" id="financial-section">
+          <h3>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="12" y1="1" x2="12" y2="23"></line>
+              <path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"></path>
+            </svg>
+            財務表現 (1Q26 最新實績)
+          </h3>
+          <div class="financial-grid">
+            <div class="fin-card">
+              <div class="fin-label">營業收入</div>
+              <div id="fin-revenue" class="fin-value">11,341 億</div>
+            </div>
+            <div class="fin-card">
+              <div class="fin-label">毛利率</div>
+              <div id="fin-gm" class="fin-value">66.25%</div>
+            </div>
+            <div class="fin-card">
+              <div class="fin-label">營業利益率</div>
+              <div id="fin-opm" class="fin-value">58.10%</div>
+            </div>
+            <div class="fin-card">
+              <div class="fin-label">每股盈餘 (EPS)</div>
+              <div id="fin-eps" class="fin-value">22.08 元</div>
+            </div>
+          </div>
+        </div>
+
+        <div class="info-section" id="trends-section">
+          <h3>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="10"></circle>
+              <polyline points="12 6 12 12 16 14"></polyline>
+            </svg>
+            最新趨勢與展望
+          </h3>
+          <p id="detail-trends" class="info-text">隨 HPC 與 AI 需求爆發，NVIDIA 營收占比首度超越 Apple，定價能力持續重估中。</p>
+        </div>
+
+        <div class="info-section" id="related-companies-section" style="display: none;">
+          <h3>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"></path>
+              <circle cx="9" cy="7" r="4"></circle>
+              <path d="M23 21v-2a4 4 0 0 0-3-3.87"></path>
+              <path d="M16 3.13a4 4 0 0 1 0 7.75"></path>
+            </svg>
+            關聯企業與合作鏈
+          </h3>
+          <div id="related-companies-container" class="related-companies-container"></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script defer src="./company-search-data.js?v=6"></script>
+  <script defer src="./company-detail-data.js?v=6"></script>
+  <script defer src="./nodes-data.js?v=6"></script>
+  <script defer src="./edges-data.js?v=6"></script>
+  <script defer src="./data.js?v=6"></script>
+  <script defer src="./app.js?v=6"></script>
+</body>
+
+</html>
