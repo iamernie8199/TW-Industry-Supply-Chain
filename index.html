@@ -3,7 +3,7 @@
 
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0">
   <title>台股半導體產業鏈上下游關係圖</title>
 
   <link rel="stylesheet" href="./styles.css?v=5">
@@ -39,24 +39,47 @@
   <main>
     <div id="network-container"></div>
 
+    <!-- 縮放與重置浮動控制按鈕 -->
+    <div class="zoom-controls">
+      <button id="zoom-in" class="zoom-btn" title="放大" onclick="zoomGraph(1.2)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="12" y1="5" x2="12" y2="19"></line>
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </button>
+      <button id="zoom-out" class="zoom-btn" title="縮小" onclick="zoomGraph(0.8)">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <line x1="5" y1="12" x2="19" y2="12"></line>
+        </svg>
+      </button>
+      <button id="zoom-reset" class="zoom-btn" title="置中適配" onclick="resetGraphView()">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+          <polyline points="15 3 21 3 21 9"></polyline>
+          <polyline points="9 21 3 21 3 15"></polyline>
+          <line x1="21" y1="3" x2="14" y2="10"></line>
+          <line x1="3" y1="21" x2="10" y2="14"></line>
+        </svg>
+      </button>
+    </div>
+
     <div class="legend-panel">
-      <div class="legend-item">
+      <div class="legend-item" data-filter="core">
         <span class="legend-dot" style="background-color: var(--color-core); box-shadow: 0 0 8px var(--color-core);"></span>
         <span>核心</span>
       </div>
-      <div class="legend-item">
+      <div class="legend-item" data-filter="eq">
         <span class="legend-dot" style="background-color: var(--color-eq); box-shadow: 0 0 8px var(--color-eq);"></span>
         <span>上游</span>
       </div>
-      <div class="legend-item">
+      <div class="legend-item" data-filter="ai">
         <span class="legend-dot" style="background-color: var(--color-ai); box-shadow: 0 0 8px var(--color-ai);"></span>
         <span>下游</span>
       </div>
-      <div class="legend-item">
+      <div class="legend-item" data-filter="affiliate">
         <span class="legend-dot" style="background-color: var(--color-affiliate); box-shadow: 0 0 8px var(--color-affiliate);"></span>
         <span>轉投資</span>
       </div>
-      <div class="legend-item">
+      <div class="legend-item" data-filter="comp">
         <span class="legend-dot" style="background-color: var(--color-comp); box-shadow: 0 0 8px var(--color-comp);"></span>
         <span>競爭</span>
       </div>
@@ -194,10 +217,6 @@
     </div>
   </main>
 
-  <script defer src="./company-search-data.js?v=6"></script>
-  <script defer src="./company-detail-data.js?v=6"></script>
-  <script defer src="./nodes-data.js?v=6"></script>
-  <script defer src="./edges-data.js?v=6"></script>
   <script defer src="./data.js?v=6"></script>
   <script defer src="./app.js?v=6"></script>
 </body>

@@ -1,10 +1,38 @@
-const companySearchData = {
+{
   "tsmc": {
     "name": "台積電 (2330)",
     "badge": "晶圓代工",
     "badgeBg": "#0ea5e9",
     "badgeColor": "#ffffff",
     "desc": "全球最大且最先進的半導體晶圓代工廠。"
+  },
+  "supermicro": {
+    "name": "美超微 (SMCI)",
+    "badge": "伺服器組裝",
+    "badgeBg": "#22c55e",
+    "badgeColor": "#ffffff",
+    "desc": "美國伺服器大廠，為 NVIDIA 主要機櫃與液冷解決方案合作夥伴之一。"
+  },
+  "chenway": {
+    "name": "川湖 (2059)",
+    "badge": "伺服器導軌",
+    "badgeBg": "#a855f7",
+    "badgeColor": "#ffffff",
+    "desc": "全球高階伺服器導軌與滑軌龍頭廠商，切入 AI 伺服器與公規機櫃供應鏈。"
+  },
+  "psmc": {
+    "name": "力積電 (6770)",
+    "badge": "晶圓代工",
+    "badgeBg": "#ef4444",
+    "badgeColor": "#ffffff",
+    "desc": "台灣主要晶圓代工廠之一，專注於記憶體代工、成熟特殊製程與 3D AI Foundry 先進封裝。"
+  },
+  "aic": {
+    "name": "營邦 (3693)",
+    "badge": "機殼 / 機構件",
+    "badgeBg": "#22c55e",
+    "badgeColor": "#ffffff",
+    "desc": "伺服器與儲存機殼大廠，切入 AI 伺服器與 AMD 公規版機櫃供應鏈。"
   },
   "realtek": {
     "name": "瑞昱 (2379)",
@@ -54,6 +82,34 @@ const companySearchData = {
     "badgeBg": "#14b8a6",
     "badgeColor": "#0f172a",
     "desc": "全球第三大半導體矽晶圓供應商。"
+  },
+  "chunghwa_chem": {
+    "name": "中華化 (1727)",
+    "badge": "特化材料",
+    "badgeBg": "#14b8a6",
+    "badgeColor": "#0f172a",
+    "desc": "電子級硫酸切入先進製程，半導體特化材料國產替代重要受惠者。"
+  },
+  "eternal": {
+    "name": "長興 (1717)",
+    "badge": "特化材料 / 設備",
+    "badgeBg": "#14b8a6",
+    "badgeColor": "#0f172a",
+    "desc": "全球乾膜光阻龍頭與 CoWoS 材料本土替代大廠，旗下長廣精機掌握 ABF 真空壓膜機市場。"
+  },
+  "jentech": {
+    "name": "健策 (3653)",
+    "badge": "散熱材料 / 均熱片",
+    "badgeBg": "#14b8a6",
+    "badgeColor": "#0f172a",
+    "desc": "全球伺服器均熱片龍頭，掌握高功率 CPU/GPU 散熱加固與防護核心技術。"
+  },
+  "emc": {
+    "name": "台光電 (2383)",
+    "badge": "銅箔基板 / 壓合板",
+    "badgeBg": "#14b8a6",
+    "badgeColor": "#0f172a",
+    "desc": "全球無鹵素層壓板龍頭與高階 AI 伺服器 CCL 主力供應商，在 UBB 與 OAM 板材上掌握高市佔。"
   },
   "nvidia": {
     "name": "NVIDIA (輝達)",
@@ -546,11 +602,18 @@ const companySearchData = {
     "desc": "由傳統電源供應器廠轉向高壓直流資料中心與電動車電源平台的轉型受惠者。"
   },
   "auras": {
-    "name": "奇鋐 (3017)",
+    "name": "雙鴻 (3324)",
     "badge": "散熱 / 液冷 / Thermal System",
     "badgeBg": "#22c55e",
     "badgeColor": "#ffffff",
-    "desc": "AI 伺服器與整機櫃液冷散熱系統整合龍頭。"
+    "desc": "AI 伺服器散熱模組龍頭，提供水冷板、均熱板 (VC) 及 CDU 液冷系統整合。"
+  },
+  "avc": {
+    "name": "奇鋐 (3017)",
+    "badge": "伺服器散熱",
+    "badgeBg": "#22c55e",
+    "badgeColor": "#ffffff",
+    "desc": "全球 3D VC 與伺服器液冷散熱解決方案龍頭廠之一，深度切入 NVIDIA GB200 供應鏈。"
   },
   "chenbro": {
     "name": "勤誠 (8210)",
@@ -558,7 +621,26 @@ const companySearchData = {
     "badgeBg": "#22c55e",
     "badgeColor": "#ffffff",
     "desc": "AI 伺服器機殼、機櫃與 rack-level 機構整合核心供應商。"
+  },
+  "china_steel": {
+    "name": "中鋼 (2002)",
+    "badge": "鋼鐵原料",
+    "badgeBg": "#14b8a6",
+    "badgeColor": "#0f172a",
+    "desc": "台灣最大鋼鐵企業，為伺服器導軌提供高強度鋼材原料。"
+  },
+  "repc": {
+    "name": "南俊國際 (6543)",
+    "badge": "伺服器導軌",
+    "badgeBg": "#ef4444",
+    "badgeColor": "#ffffff",
+    "desc": "台灣伺服器導軌大廠，切入美超微（Supermicro）與 NVIDIA Blackwell 供應鏈，與川湖構成競爭關係。"
+  },
+  "topco": {
+    "name": "崇越 (5434)",
+    "badge": "半導體材料",
+    "badgeBg": "#14b8a6",
+    "badgeColor": "#0f172a",
+    "desc": "半導體材料代理商龍頭，主要代理信越化學之光阻劑、矽晶圓，並供應台積電與聯電等晶圓大廠。"
   }
-};
-
-window.companySearchData = companySearchData;
+}

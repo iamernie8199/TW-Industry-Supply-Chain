@@ -1,10 +1,19 @@
 let currentView = 'all';
 const graphColors = window.colors;
 const graphResolveGroupColor = window.resolveGroupColor;
-const graphCompanyData = window.companySearchData;
-const graphNodesArray = window.nodesArray;
-const graphEdgesArray = window.edgesArray;
-const graphViewDataMap = window.viewDataMap;
+
+const activeFilters = {
+  core: true,
+  eq: true,
+  ai: true,
+  affiliate: true,
+  comp: true
+};
+
+let graphCompanyData = null;
+let graphNodesArray = null;
+let graphEdgesArray = null;
+let graphViewDataMap = null;
 
 let network = null;
 let nodesDataSet = null;
@@ -13,37 +22,212 @@ let gravityApplyTimer = null;
 let physicsShutdownTimer = null;
 let pendingGravityValue = 150;
 let viewPhysicsTimer = null;
+let activeLabelEdgeIds = new Set();
+let isCanvasDragged = false;
+let canvasDragOrZoomTimer = null;
 
 const VIEW_BUTTON_MAP = window.viewButtonMap;
 const VIEW_CONFIG = window.viewConfig;
 const NODE_VIEW_MAP = window.nodeViewMap;
 
-function getCompanyDetails(nodeId) {
+let nodeById = null;
+let edgeById = null;
+const nodeStyleCache = new Map();
+const viewStateCache = new Map();
+let searchIndexCache = null;
+
+let detailLoadingPromise = null;
+
+function ensureCompanyDetailsLoaded() {
+  if (window.companyDetails) {
+    return Promise.resolve();
+  }
+  if (detailLoadingPromise) {
+    return detailLoadingPromise;
+  }
+  
+  detailLoadingPromise = fetch('./company-detail-data.json?v=6')
+    .then(res => {
+      if (!res.ok) throw new Error(`HTTP error! status: ${res.status}`);
+      return res.json();
+    })
+    .then(data => {
+      window.companyDetails = data;
+      detailLoadingPromise = null;
+    })
+    .catch(err => {
+      detailLoadingPromise = null;
+      throw err;
+    });
+  
+  return detailLoadingPromise;
+}
+
+async function getCompanyDetails(nodeId) {
+  try {
+    await ensureCompanyDetailsLoaded();
+  } catch (err) {
+    console.error('無法載入詳細企業資料:', err);
+  }
+  
+  const searchData = window.companySearchData ? window.companySearchData[nodeId] : {};
+  const detailData = window.companyDetails ? window.companyDetails[nodeId] : {};
+  
   return {
-    ...window.companySearchData[nodeId],
-    ...window.companyDetails[nodeId]
+    ...searchData,
+    ...detailData
   };
 }
 
     const VIEW_EDGE_COLOR_MAP = {
       supply: 'rgba(56, 189, 248, 0.45)',
       affiliate: 'rgba(249, 115, 22, 0.55)',
+      cooperate: 'rgba(249, 115, 22, 0.55)',
+      partner: 'rgba(249, 115, 22, 0.55)',
       comp: 'rgba(239, 68, 68, 0.4)'
     };
 
-    const nodeById = new Map(graphNodesArray.map(node => [node.id, node]));
-    const edgeById = new Map(graphEdgesArray.map(edge => [edge.id || `${edge.from}-${edge.to}-${edge.relation}`, edge]));
-    const nodeStyleCache = new Map();
-    const viewStateCache = new Map();
-    let searchIndexCache = null;
+
+
+    function showCORSWarningMask() {
+      const container = document.getElementById("network-container");
+      if (container) {
+        container.innerHTML = `
+          <div style="
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            padding: 2rem;
+            color: #f8fafc;
+            text-align: center;
+            line-height: 1.8;
+            background: rgba(15, 23, 42, 0.95);
+            backdrop-filter: blur(8px);
+            z-index: 1000;
+            position: relative;
+          ">
+            <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#ef4444" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="margin-bottom: 1.5rem;">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"></path>
+              <line x1="12" y1="9" x2="12" y2="13"></line>
+              <line x1="12" y1="17" x2="12.01" y2="17"></line>
+            </svg>
+            <h2 style="margin-bottom: 1rem; color: #f8fafc; font-size: 1.25rem;">本地 CORS 跨域安全限制提示</h2>
+            <p style="max-width: 480px; font-size: 0.9rem; color: #94a3b8; margin-bottom: 1.5rem;">
+              本網頁已進行數據與邏輯分離（JSON 化）。因瀏覽器安全政策限制，雙擊本地檔案開啟時（file:// 協議）無法讀取本地 JSON 檔案。
+            </p>
+            <div style="
+              text-align: left;
+              background: rgba(2, 6, 23, 0.7);
+              border: 1px solid rgba(255, 255, 255, 0.08);
+              border-radius: 8px;
+              padding: 1rem;
+              font-family: monospace;
+              font-size: 0.85rem;
+              margin-bottom: 1.5rem;
+              color: #38bdf8;
+              width: 100%;
+              max-width: 440px;
+            ">
+              # 啟動本地開發伺服器步驟：<br>
+              1. 打開命令提示字元或終端機<br>
+              2. 切換至此專案目錄<br>
+              3. 執行指令：<span style="color: #f8fafc; font-weight: bold;">python -m http.server</span><br>
+              4. 在瀏覽器開啟：<span style="color: #f8fafc; font-weight: bold;">http://localhost:8000</span>
+            </div>
+            <p style="font-size: 0.8rem; color: #64748b;">
+              ※ 未來發布到 GitHub Pages 靜態網站託管後，將無需任何設定即可直接正常運作。
+            </p>
+          </div>
+        `;
+      }
+    }
+
+    function initializeLoadedData(nodes, edges, searchData) {
+      window.initData(nodes, edges);
+      window.companySearchData = searchData;
+      
+      graphCompanyData = searchData;
+      graphNodesArray = nodes;
+      graphEdgesArray = edges;
+      graphViewDataMap = window.viewDataMap;
+      
+      nodeById = new Map(graphNodesArray.map(node => [node.id, node]));
+      edgeById = new Map(graphEdgesArray.map(edge => [edge.id || `${edge.from}-${edge.to}-${edge.relation}`, edge]));
+      
+      nodeStyleCache.clear();
+      viewStateCache.clear();
+      searchIndexCache = null;
+    }
 
     // 頁面初始化
-    document.addEventListener("DOMContentLoaded", () => {
+    document.addEventListener("DOMContentLoaded", async () => {
+      // 1. 檢測是否為本地 file 協議
+      if (window.location.protocol === 'file:') {
+        showCORSWarningMask();
+        return;
+      }
+
+      // 2. 非同步載入 JSON 數據
+      try {
+        const [nodes, edges, searchData] = await Promise.all([
+          fetch('./nodes-data.json?v=6').then(res => {
+            if (!res.ok) throw new Error("nodes fail");
+            return res.json();
+          }),
+          fetch('./edges-data.json?v=6').then(res => {
+            if (!res.ok) throw new Error("edges fail");
+            return res.json();
+          }),
+          fetch('./company-search-data.json?v=6').then(res => {
+            if (!res.ok) throw new Error("search fail");
+            return res.json();
+          })
+        ]);
+
+        // 初始化數據對照
+        initializeLoadedData(nodes, edges, searchData);
+      } catch (err) {
+        console.error("資料載入失敗:", err);
+        const container = document.getElementById("network-container");
+        if (container) {
+          container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;padding:2rem;color:#f8fafc;text-align:center;line-height:1.8;">載入供應鏈 JSON 資料失敗，請確認是否以 HTTP 伺服器開啟網頁且 JSON 檔案存在。</div>';
+        }
+        return;
+      }
+
       const initialized = initNetwork();
 
       // 行動端預設折疊控制面板
       if (window.innerWidth <= 768) {
         document.querySelector('.mobile-control-toggle')?.removeAttribute('open');
+      }
+
+      // 行動端點擊把手/標頭切換抽屜高度
+      const sidebarHeader = document.querySelector(".sidebar-header");
+      const drawerHandle = document.querySelector(".drawer-handle");
+      const sidebar = document.getElementById("company-sidebar");
+      
+      const toggleMobileDrawerHeight = (event) => {
+        if (!isMobileViewport()) return;
+        if (event.target.classList.contains("close-btn") || event.target.closest(".close-btn")) {
+          return;
+        }
+        if (sidebar.classList.contains("half")) {
+          sidebar.classList.remove("half");
+          sidebar.classList.add("full");
+        } else if (sidebar.classList.contains("full")) {
+          sidebar.classList.remove("full");
+          sidebar.classList.add("half");
+        }
+      };
+      
+      if (sidebarHeader) {
+        sidebarHeader.addEventListener("click", toggleMobileDrawerHeight);
+      }
+      if (drawerHandle) {
+        drawerHandle.addEventListener("click", toggleMobileDrawerHeight);
       }
 
       // 預設選中台積電 node
@@ -62,7 +246,36 @@ function getCompanyDetails(nodeId) {
         }, 500);
       }
 
+      // 圖例點擊篩選控制
+      document.querySelectorAll(".legend-item").forEach(item => {
+        item.addEventListener("click", () => {
+          const filterType = item.getAttribute("data-filter");
+          if (!filterType) return;
+          
+          activeFilters[filterType] = !activeFilters[filterType];
+          
+          if (activeFilters[filterType]) {
+            item.classList.remove("dimmed");
+          } else {
+            item.classList.add("dimmed");
+          }
+          
+          refreshCurrentView();
+        });
+      });
+
       window.addEventListener("resize", handleResponsiveLayout);
+
+      // 離線與載入性能最佳化：在背景空閒時預加載詳細資料 JSON 檔
+      if (typeof requestIdleCallback !== 'undefined') {
+        requestIdleCallback(() => {
+          ensureCompanyDetailsLoaded().catch(() => {});
+        });
+      } else {
+        setTimeout(() => {
+          ensureCompanyDetailsLoaded().catch(() => {});
+        }, 1500);
+      }
     });
 
     // 初始化 Vis.js
@@ -166,7 +379,9 @@ function getCompanyDetails(nodeId) {
           hover: true,
           tooltipDelay: 200,
           selectable: true,
-          selectConnectedEdges: true
+          selectConnectedEdges: true,
+          zoomView: true,
+          dragView: true
         },
         configure: {
           enabled: false,
@@ -197,7 +412,27 @@ function getCompanyDetails(nodeId) {
       };
 
       network = new vis.Network(container, data, options);
-      network.once("stabilized", () => {
+      
+      network.on("dragStart", function () {
+        isCanvasDragged = true;
+        if (canvasDragOrZoomTimer) clearTimeout(canvasDragOrZoomTimer);
+      });
+
+      network.on("dragEnd", function () {
+        canvasDragOrZoomTimer = setTimeout(() => {
+          isCanvasDragged = false;
+        }, 80);
+      });
+
+      network.on("zoom", function () {
+        isCanvasDragged = true;
+        if (canvasDragOrZoomTimer) clearTimeout(canvasDragOrZoomTimer);
+        canvasDragOrZoomTimer = setTimeout(() => {
+          isCanvasDragged = false;
+        }, 80);
+      });
+
+      network.once("stabilizationIterationsDone", () => {
         disablePhysics();
       });
       initPhysicsControls();
@@ -218,6 +453,7 @@ function getCompanyDetails(nodeId) {
               face: 'system-ui'
             }
           });
+          activeLabelEdgeIds.add(edgeId);
         }
       }
 
@@ -234,21 +470,20 @@ function getCompanyDetails(nodeId) {
             face: 'system-ui'
           }
         });
+        activeLabelEdgeIds.delete(edgeId);
       }
 
-      // 監聽懸停/移出連線事件 (含防遲滯與自癒機制)
+      // 監聽懸停/移出連線事件 (使用 Set 避免遍歷 500 條連線)
       network.on("hoverEdge", function (params) {
         const hoveredEdgeId = params.edge;
         const currentSelectedEdges = new Set(network.getSelectedEdges());
         
         showEdgeLabel(hoveredEdgeId);
         
-        // 自癒機制：當懸停於新連線時，清除其他非選取狀態的殘留標籤
-        edgesDataSet.forEach(edge => {
-          if (edge.id !== hoveredEdgeId && !currentSelectedEdges.has(edge.id)) {
-            if (edge.label !== '') {
-              hideEdgeLabel(edge.id);
-            }
+        // 自癒機制：只遍歷有標籤的連線，清除其他非選取狀態的殘留標籤
+        activeLabelEdgeIds.forEach(edgeId => {
+          if (edgeId !== hoveredEdgeId && !currentSelectedEdges.has(edgeId)) {
+            hideEdgeLabel(edgeId);
           }
         });
       });
@@ -265,9 +500,9 @@ function getCompanyDetails(nodeId) {
       // 當滑鼠離開整個畫布時，清除所有非選取連線的標籤，防邊緣滯留
       container.addEventListener("mouseleave", () => {
         const currentSelectedEdges = new Set(network.getSelectedEdges());
-        edgesDataSet.forEach(edge => {
-          if (!currentSelectedEdges.has(edge.id)) {
-            hideEdgeLabel(edge.id);
+        activeLabelEdgeIds.forEach(edgeId => {
+          if (!currentSelectedEdges.has(edgeId)) {
+            hideEdgeLabel(edgeId);
           }
         });
       });
@@ -281,15 +516,15 @@ function getCompanyDetails(nodeId) {
 
       network.on("deselectEdge", function (params) {
         const currentSelectedEdges = new Set(network.getSelectedEdges());
-        edgesDataSet.forEach(edge => {
-          if (!currentSelectedEdges.has(edge.id)) {
-            hideEdgeLabel(edge.id);
+        activeLabelEdgeIds.forEach(edgeId => {
+          if (!currentSelectedEdges.has(edgeId)) {
+            hideEdgeLabel(edgeId);
           }
         });
       });
 
-      // 監聽點擊節點事件
       network.on("click", function (params) {
+        if (isCanvasDragged) return;
         if (params.nodes.length > 0) {
           const clickedNodeId = params.nodes[0];
           showCompanyDetails(clickedNodeId);
@@ -314,6 +549,7 @@ function getCompanyDetails(nodeId) {
           closeSidebar();
         }
       });
+      return true;
     }
 
     function isMobileViewport() {
@@ -477,7 +713,7 @@ function getCompanyDetails(nodeId) {
       network.setOptions({
         physics: {
           enabled: true,
-          timestep: 0.28,
+          timestep: 0.2, // 稍微降低 timestep 以提高物理模擬穩定度，防止劇烈抖動
           minVelocity: 0.75,
           maxVelocity: dynamicMaxVelocity,
           adaptiveTimestep: true,
@@ -490,22 +726,18 @@ function getCompanyDetails(nodeId) {
             avoidOverlap: 0.55
           },
           stabilization: {
-            enabled: shouldStabilize,
-            iterations: normalizedValue >= 170 ? 260 : 180,
-            updateInterval: 25,
-            fit: false
+            enabled: false // 這裡停用 setOptions 的內部非同步穩定，避免反覆重繪卡頓
           }
         }
       });
 
-      if (!shouldStabilize) {
+      if (shouldStabilize) {
+        // 改用非同步背景模擬，2 秒後自動靜止以釋放 CPU 資源
+        network.startSimulation();
+        schedulePhysicsShutdown(2000);
+      } else {
         schedulePhysicsShutdown(80);
-        return;
       }
-
-      network.stopSimulation();
-      network.stabilize(normalizedValue >= 170 ? 160 : 100);
-      schedulePhysicsShutdown(120);
     }
 
     function updateGravity(strength, options = {}) {
@@ -665,7 +897,13 @@ function getCompanyDetails(nodeId) {
       const gravityValueEl = document.getElementById("gravity-value");
       if (!slider) return;
 
-      updateGravity(slider.value, { immediate: true });
+      // 僅同步初始化 UI 數值，不重啟物理，保持 initNetwork 的非同步穩定流程
+      const val = normalizeGravityValue(slider.value);
+      pendingGravityValue = val;
+      if (gravityValueEl) {
+        gravityValueEl.innerText = String(val);
+      }
+
       slider.addEventListener("input", event => {
         const val = normalizeGravityValue(event.target.value);
         if (gravityValueEl) {
@@ -685,6 +923,8 @@ function getCompanyDetails(nodeId) {
 
       if (!input || !searchBtn || !clearBtn || !autocompleteList) return;
 
+      let activeItemIndex = -1;
+
       searchBtn.addEventListener("click", () => {
         performSearch();
         hideAutocomplete();
@@ -696,14 +936,39 @@ function getCompanyDetails(nodeId) {
       });
 
       input.addEventListener("keydown", event => {
+        const items = autocompleteList.querySelectorAll(".autocomplete-item");
+        if (autocompleteList.style.display === "block" && items.length > 0) {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            activeItemIndex = (activeItemIndex + 1) % items.length;
+            updateAutocompleteHighlight(items);
+            return;
+          } else if (event.key === "ArrowUp") {
+            event.preventDefault();
+            activeItemIndex = (activeItemIndex - 1 + items.length) % items.length;
+            updateAutocompleteHighlight(items);
+            return;
+          } else if (event.key === "Escape") {
+            event.preventDefault();
+            hideAutocomplete();
+            return;
+          }
+        }
+
         if (event.key === "Enter") {
-          performSearch();
+          event.preventDefault();
+          if (autocompleteList.style.display === "block" && activeItemIndex > -1 && items[activeItemIndex]) {
+            items[activeItemIndex].click();
+          } else {
+            performSearch();
+          }
           hideAutocomplete();
         }
       });
 
       // 監聽輸入事件以動態更新自動完成下拉選單
       input.addEventListener("input", () => {
+        activeItemIndex = -1;
         const query = input.value.trim().toLowerCase();
         if (!query) {
           hideAutocomplete();
@@ -733,10 +998,23 @@ function getCompanyDetails(nodeId) {
       function hideAutocomplete() {
         autocompleteList.style.display = "none";
         autocompleteList.innerHTML = "";
+        activeItemIndex = -1;
+      }
+
+      function updateAutocompleteHighlight(items) {
+        items.forEach((item, index) => {
+          if (index === activeItemIndex) {
+            item.classList.add("focused");
+            item.scrollIntoView({ block: 'nearest' });
+          } else {
+            item.classList.remove("focused");
+          }
+        });
       }
 
       function renderAutocomplete(items) {
         autocompleteList.innerHTML = "";
+        activeItemIndex = -1;
         items.forEach(item => {
           const company = graphCompanyData[item.id];
           if (!company) return;
@@ -764,129 +1042,230 @@ function getCompanyDetails(nodeId) {
     }
 
     // 側邊欄渲染與展開
+    function isFinancialDataValid(fin) {
+      if (!fin) return false;
+      const values = [fin.revenue, fin.gm, fin.opm, fin.eps];
+      const invalidKeywords = ["N/A", "未單獨揭露", "N/A (整體)", "N/A (代工部門)", "N/A (整體)"];
+      
+      const allInvalid = values.every(val => {
+        if (!val) return true;
+        const cleanVal = String(val).trim().toUpperCase();
+        return cleanVal === "" || invalidKeywords.some(keyword => cleanVal.includes(keyword.toUpperCase()));
+      });
+      
+      return !allInvalid;
+    }
+
+    // 側邊欄渲染與展開
     async function showCompanyDetails(nodeId) {
       const company = await getCompanyDetails(nodeId);
       if (!company) return;
 
-      document.getElementById("detail-badge").innerText = company.badge;
-      document.getElementById("detail-badge").style.backgroundColor = company.badgeBg;
-      document.getElementById("detail-badge").style.color = company.badgeColor;
-
-      document.getElementById("detail-name").innerText = company.name;
-      document.getElementById("detail-desc").innerText = company.desc;
-      document.getElementById("detail-role").innerText = company.role;
-      document.getElementById("detail-tech").innerText = company.tech;
-
-      const trendsSection = document.getElementById("trends-section");
-      if (company.trends) {
-        trendsSection.style.display = "block";
-        document.getElementById("detail-trends").innerText = company.trends;
-      } else {
-        trendsSection.style.display = "none";
+      const sidebarContent = document.querySelector(".sidebar-content");
+      if (sidebarContent) {
+        sidebarContent.classList.add("fade");
       }
 
-      const finSection = document.getElementById("financial-section");
-      if (company.financial) {
-        finSection.style.display = "block";
-        document.getElementById("fin-revenue").innerText = company.financial.revenue;
-        document.getElementById("fin-gm").innerText = company.financial.gm;
-        document.getElementById("fin-opm").innerText = company.financial.opm;
-        document.getElementById("fin-eps").innerText = company.financial.eps;
-      } else {
-        finSection.style.display = "none";
-      }
+      setTimeout(() => {
+        document.getElementById("detail-badge").innerText = company.badge;
+        document.getElementById("detail-badge").style.backgroundColor = company.badgeBg;
+        document.getElementById("detail-badge").style.color = company.badgeColor;
 
-      // 渲染關聯企業快捷跳轉區塊
-      const relatedSection = document.getElementById("related-companies-section");
-      const relatedContainer = document.getElementById("related-companies-container");
-      
-      if (relatedSection && relatedContainer) {
-        relatedContainer.innerHTML = "";
-        
-        // 查找所有與此公司相連的連線關係
-        const relatedRelations = [];
-        graphEdgesArray.forEach(edge => {
-          if (edge.from === nodeId || edge.to === nodeId) {
-            const isFrom = edge.from === nodeId;
-            const targetId = isFrom ? edge.to : edge.from;
-            const targetNode = nodeById.get(targetId);
-            const targetCompany = graphCompanyData[targetId];
+        document.getElementById("detail-name").innerText = company.name;
+        document.getElementById("detail-desc").innerText = company.desc;
+        document.getElementById("detail-role").innerText = company.role;
+        document.getElementById("detail-tech").innerText = company.tech;
+
+        const trendsSection = document.getElementById("trends-section");
+        if (company.trends) {
+          trendsSection.style.display = "block";
+          document.getElementById("detail-trends").innerText = company.trends;
+        } else {
+          trendsSection.style.display = "none";
+        }
+
+        const finSection = document.getElementById("financial-section");
+        if (company.financial && isFinancialDataValid(company.financial)) {
+          finSection.style.display = "block";
+          document.getElementById("fin-revenue").innerText = company.financial.revenue;
+          document.getElementById("fin-eps").innerText = company.financial.eps;
+
+          const renderSparkline = (elementId, valueStr, historyArray, colorStart, colorEnd) => {
+            const el = document.getElementById(elementId);
+            if (!el) return;
+            el.innerText = valueStr;
             
-            if (targetNode && targetCompany) {
-              let typeClass = "";
-              let relationText = "";
-              
-              if (edge.relation === 'supply') {
-                if (isFrom) {
-                  typeClass = "supply-down";
-                  relationText = "下游";
-                } else {
-                  typeClass = "supply-up";
-                  relationText = "上游";
-                }
-              } else if (edge.relation === 'affiliate') {
-                typeClass = "affiliate";
-                relationText = "協力";
-              } else if (edge.relation === 'comp') {
-                typeClass = "comp";
-                relationText = "競爭";
+            const card = el.parentNode;
+            let svgContainer = card.querySelector(".fin-sparkline-container");
+            
+            if (historyArray && historyArray.length >= 2) {
+              if (!svgContainer) {
+                svgContainer = document.createElement("div");
+                svgContainer.className = "fin-sparkline-container";
+                card.appendChild(svgContainer);
               }
               
-              relatedRelations.push({
-                id: targetId,
-                name: targetCompany.name,
-                typeClass,
-                relationText
+              const width = 110;
+              const height = 30;
+              const padding = 3;
+              
+              const minVal = Math.min(...historyArray);
+              const maxVal = Math.max(...historyArray);
+              const valRange = maxVal - minVal === 0 ? 1 : maxVal - minVal;
+              
+              const points = historyArray.map((val, idx) => {
+                const x = padding + (idx / (historyArray.length - 1)) * (width - padding * 2);
+                const y = height - padding - ((val - minVal) / valRange) * (height - padding * 2);
+                return { x, y };
               });
+              
+              let dPath = `M ${points[0].x} ${points[0].y}`;
+              for (let i = 0; i < points.length - 1; i++) {
+                const p0 = points[i];
+                const p1 = points[i + 1];
+                const cpX1 = p0.x + (p1.x - p0.x) / 3;
+                const cpY1 = p0.y;
+                const cpX2 = p0.x + 2 * (p1.x - p0.x) / 3;
+                const cpY2 = p1.y;
+                dPath += ` C ${cpX1} ${cpY1}, ${cpX2} ${cpY2}, ${p1.x} ${p1.y}`;
+              }
+              
+              const dAreaPath = `${dPath} L ${points[points.length - 1].x} ${height} L ${points[0].x} ${height} Z`;
+              const gradId = `sparkline-grad-${elementId}`;
+              
+              svgContainer.innerHTML = `
+                <svg width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" style="overflow: visible;">
+                  <defs>
+                    <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="${colorStart}" stop-opacity="0.45" />
+                      <stop offset="100%" stop-color="${colorEnd}" stop-opacity="0" />
+                    </linearGradient>
+                  </defs>
+                  <path d="${dAreaPath}" fill="url(#${gradId})" />
+                  <path d="${dPath}" fill="none" stroke="${colorStart}" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                  <circle cx="${points[points.length - 1].x}" cy="${points[points.length - 1].y}" r="2.5" fill="#ffffff" stroke="${colorStart}" stroke-width="1" />
+                </svg>
+              `;
+            } else {
+              if (svgContainer) {
+                svgContainer.remove();
+              }
             }
-          }
-        });
-        
-        // 去重
-        const seenTargetIds = new Set();
-        const uniqueRelations = relatedRelations.filter(rel => {
-          if (seenTargetIds.has(rel.id)) return false;
-          seenTargetIds.add(rel.id);
-          return true;
-        });
-
-        // 依關係進行排序：上游 -> 下游 -> 協力 -> 競爭
-        const relationOrder = {
-          'supply-up': 1,
-          'supply-down': 2,
-          'affiliate': 3,
-          'comp': 4
-        };
-        uniqueRelations.sort((a, b) => {
-          const orderA = relationOrder[a.typeClass] || 99;
-          const orderB = relationOrder[b.typeClass] || 99;
-          return orderA - orderB;
-        });
-
-        if (uniqueRelations.length > 0) {
-          relatedSection.style.display = "block";
-          uniqueRelations.forEach(rel => {
-            const pill = document.createElement("div");
-            pill.className = "related-company-pill";
-            pill.innerHTML = `
-              <span class="related-dot ${rel.typeClass}"></span>
-              <span>${rel.name}</span>
-              <span class="related-relation">(${rel.relationText})</span>
-            `;
-            
-            pill.addEventListener("click", () => {
-              focusNodeById(rel.id, { switchToDedicatedView: true });
-              showCompanyDetails(rel.id);
-            });
-            
-            relatedContainer.appendChild(pill);
-          });
+          };
+          
+          renderSparkline("fin-gm", company.financial.gm, company.financial.gm_history, "#10b981", "#10b981");
+          renderSparkline("fin-opm", company.financial.opm, company.financial.opm_history, "#8b5cf6", "#8b5cf6");
+          renderSparkline("fin-eps", company.financial.eps, company.financial.eps_history, "#38bdf8", "#38bdf8");
         } else {
-          relatedSection.style.display = "none";
+          finSection.style.display = "none";
         }
-      }
 
-      document.getElementById("company-sidebar").classList.add("open");
+        // 渲染關聯企業快捷跳轉區塊
+        const relatedSection = document.getElementById("related-companies-section");
+        const relatedContainer = document.getElementById("related-companies-container");
+        
+        if (relatedSection && relatedContainer) {
+          relatedContainer.innerHTML = "";
+          
+          // 查找所有與此公司相連的連線關係
+          const relatedRelations = [];
+          graphEdgesArray.forEach(edge => {
+            if (edge.from === nodeId || edge.to === nodeId) {
+              const isFrom = edge.from === nodeId;
+              const targetId = isFrom ? edge.to : edge.from;
+              const targetNode = nodeById.get(targetId);
+              const targetCompany = graphCompanyData[targetId];
+              
+              if (targetNode && targetCompany) {
+                let typeClass = "";
+                let relationText = "";
+                
+                if (edge.relation === 'supply') {
+                  if (isFrom) {
+                    typeClass = "supply-down";
+                    relationText = "下游";
+                  } else {
+                    typeClass = "supply-up";
+                    relationText = "上游";
+                  }
+                } else if (edge.relation === 'affiliate') {
+                  typeClass = "affiliate";
+                  relationText = "協力";
+                } else if (edge.relation === 'cooperate' || edge.relation === 'partner') {
+                  typeClass = "affiliate";
+                  relationText = "合作";
+                } else if (edge.relation === 'comp') {
+                  typeClass = "comp";
+                  relationText = "競爭";
+                }
+                
+                relatedRelations.push({
+                  id: targetId,
+                  name: targetCompany.name,
+                  typeClass,
+                  relationText
+                });
+              }
+            }
+          });
+          
+          // 去重
+          const seenTargetIds = new Set();
+          const uniqueRelations = relatedRelations.filter(rel => {
+            if (seenTargetIds.has(rel.id)) return false;
+            seenTargetIds.add(rel.id);
+            return true;
+          });
+
+          // 依關係進行排序：上游 -> 下游 -> 協力 -> 競爭
+          const relationOrder = {
+            'supply-up': 1,
+            'supply-down': 2,
+            'affiliate': 3,
+            'comp': 4
+          };
+          uniqueRelations.sort((a, b) => {
+            const orderA = relationOrder[a.typeClass] || 99;
+            const orderB = relationOrder[b.typeClass] || 99;
+            return orderA - orderB;
+          });
+
+          if (uniqueRelations.length > 0) {
+            relatedSection.style.display = "block";
+            uniqueRelations.forEach(rel => {
+              const pill = document.createElement("div");
+              pill.className = "related-company-pill";
+              pill.innerHTML = `
+                <span class="related-dot ${rel.typeClass}"></span>
+                <span>${rel.name}</span>
+                <span class="related-relation">(${rel.relationText})</span>
+              `;
+              
+              pill.addEventListener("click", () => {
+                focusNodeById(rel.id, { switchToDedicatedView: true });
+                showCompanyDetails(rel.id);
+              });
+              
+              relatedContainer.appendChild(pill);
+            });
+          } else {
+            relatedSection.style.display = "none";
+          }
+        }
+
+        if (sidebarContent) {
+          sidebarContent.classList.remove("fade");
+        }
+      }, 150);
+
+      const sidebar = document.getElementById("company-sidebar");
+      sidebar.classList.add("open");
+      if (isMobileViewport()) {
+        sidebar.classList.remove("full");
+        sidebar.classList.add("half");
+      } else {
+        sidebar.classList.remove("half", "full");
+      }
       const overlay = document.getElementById("sidebar-overlay");
       if (overlay && isMobileViewport()) {
         overlay.classList.add("active");
@@ -894,7 +1273,8 @@ function getCompanyDetails(nodeId) {
     }
 
     function closeSidebar() {
-      document.getElementById("company-sidebar").classList.remove("open");
+      const sidebar = document.getElementById("company-sidebar");
+      sidebar.classList.remove("open", "half", "full");
       const overlay = document.getElementById("sidebar-overlay");
       if (overlay) {
         overlay.classList.remove("active");
@@ -905,6 +1285,8 @@ function getCompanyDetails(nodeId) {
         });
       }
     }
+
+
 
     function switchToNodeView(nodeId) {
       focusNodeById(nodeId, { switchToDedicatedView: true });
@@ -937,7 +1319,7 @@ function getCompanyDetails(nodeId) {
         borderWidthSelected: 3.5,
         shape: 'dot',
         shadow: {
-          enabled: true,
+          enabled: false,
           color: resolvedColor,
           size: 6,
           x: 0,
@@ -1086,6 +1468,41 @@ function getCompanyDetails(nodeId) {
     }
 
     function applyViewState(computedViewState) {
+      // 根據圖例篩選狀態覆蓋 hidden 屬性
+      computedViewState.updatedEdges.forEach(edge => {
+        const original = edgeById.get(edge.id);
+        if (original) {
+          if (original.relation === 'comp' && !activeFilters.comp) {
+            edge.hidden = true;
+          }
+          if ((original.relation === 'affiliate' || original.relation === 'cooperate' || original.relation === 'partner') && !activeFilters.affiliate) {
+            edge.hidden = true;
+          }
+        }
+      });
+
+      computedViewState.updatedNodes.forEach(node => {
+        const original = nodeById.get(node.id);
+        if (original) {
+          const isCoreObj = original.group === 'core';
+          const isUpstream = ['eq', 'mat', 'tool', 'design', 'ip', 'eda', 'materials', 'equipment'].includes(original.group);
+          const isDownstream = !isCoreObj && !isUpstream;
+          
+          if (isCoreObj && !activeFilters.core) node.hidden = true;
+          if (isUpstream && !activeFilters.eq) node.hidden = true;
+          if (isDownstream && !activeFilters.ai) node.hidden = true;
+          
+          // 如果節點被隱藏，則與之相連的連線也隱藏
+          if (node.hidden) {
+            computedViewState.updatedEdges.forEach(edge => {
+              if (edge.from === node.id || edge.to === node.id) {
+                edge.hidden = true;
+              }
+            });
+          }
+        }
+      });
+
       if (computedViewState.updatedNodes.length > 0) {
         nodesDataSet.update(computedViewState.updatedNodes);
       }
@@ -1095,6 +1512,13 @@ function getCompanyDetails(nodeId) {
 
       viewStateCache.set(computedViewState.viewName, computedViewState.state);
       viewStateCache.set('__last__', computedViewState.state);
+    }
+
+    function refreshCurrentView() {
+      if (!network) return;
+      viewStateCache.clear();
+      const computedState = computeViewState(currentView, currentView);
+      applyViewState(computedState);
     }
 
     // 切換視角篩選器
@@ -1132,5 +1556,33 @@ function getCompanyDetails(nodeId) {
       }
     }
 
+function zoomGraph(scaleFactor) {
+  if (!network) return;
+  const currentScale = network.getScale();
+  network.moveTo({
+    scale: currentScale * scaleFactor,
+    animation: {
+      duration: 250,
+      easingFunction: 'easeInOutQuad'
+    }
+  });
+}
+
+function resetGraphView() {
+  if (!network) return;
+  if (isMobileViewport()) {
+    fitNetworkForMobile();
+  } else {
+    network.fit({
+      animation: {
+        duration: 500,
+        easingFunction: 'easeInOutQuad'
+      }
+    });
+  }
+}
+
 window.switchView = switchView;
 window.closeSidebar = closeSidebar;
+window.zoomGraph = zoomGraph;
+window.resetGraphView = resetGraphView;

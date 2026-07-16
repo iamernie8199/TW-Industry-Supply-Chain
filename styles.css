@@ -132,6 +132,7 @@
       flex: 1;
       height: 100%;
       outline: none;
+      touch-action: none;
     }
 
     .detail-sidebar {
@@ -192,6 +193,12 @@
       flex: 1;
       overflow-y: auto;
       padding: 1.5rem;
+      opacity: 1;
+      transition: opacity 0.15s ease-in-out;
+    }
+
+    .sidebar-content.fade {
+      opacity: 0;
     }
 
     .sidebar-content::-webkit-scrollbar {
@@ -255,15 +262,27 @@
     .fin-card {
       background: rgba(255, 255, 255, 0.03);
       border: 1px solid rgba(255, 255, 255, 0.05);
-      border-radius: 8px;
-      padding: 0.75rem;
+      border-radius: 12px;
+      padding: 0.85rem;
       text-align: center;
+      position: relative;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      transition: background 0.3s ease, border-color 0.3s ease;
+    }
+
+    .fin-card:hover {
+      background: rgba(255, 255, 255, 0.06);
+      border-color: rgba(56, 189, 248, 0.25);
     }
 
     .fin-label {
       font-size: 0.75rem;
       color: var(--text-secondary);
-      margin-bottom: 0.25rem;
+      margin-bottom: 0.35rem;
     }
 
     .fin-value {
@@ -271,6 +290,20 @@
       font-size: 1.15rem;
       font-weight: 600;
       color: var(--text-primary);
+    }
+
+    .fin-sparkline-container {
+      width: 110px;
+      height: 30px;
+      margin-top: 0.45rem;
+      position: relative;
+      opacity: 0.85;
+      transition: opacity 0.3s ease, transform 0.3s ease;
+    }
+
+    .fin-card:hover .fin-sparkline-container {
+      opacity: 1;
+      transform: scale(1.04);
     }
 
     /* 圖例面板 (Legend) */
@@ -288,7 +321,6 @@
       gap: 0.6rem;
       max-width: 360px;
       z-index: 10;
-      pointer-events: none;
     }
 
     .legend-item {
@@ -296,6 +328,18 @@
       align-items: center;
       gap: 0.5rem;
       font-size: 0.8rem;
+      cursor: pointer;
+      user-select: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    .legend-item:hover {
+      transform: scale(1.05);
+      opacity: 0.95;
+    }
+
+    .legend-item.dimmed {
+      opacity: 0.3;
     }
 
     .legend-dot {
@@ -314,6 +358,7 @@
       gap: 0.75rem;
       z-index: 10;
       width: min(320px, calc(100vw - 3rem));
+      transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
     }
 
     .control-card {
@@ -506,6 +551,13 @@
       gap: 1rem;
     }
 
+    /* 側邊欄展開時桌面端控制面板往左平移避免重疊 */
+    @media (min-width: 769px) {
+      main:has(.detail-sidebar.open) .control-panel {
+        transform: translateX(calc(-420px - 1rem));
+      }
+    }
+
     /* 響應式微調 */
     @media (max-width: 768px) {
       body {
@@ -596,7 +648,7 @@
       /* 底部抽屜 (Bottom Sheet) */
       .detail-sidebar {
         width: 100%;
-        height: 55vh;
+        height: 60vh;
         top: auto;
         bottom: 0;
         left: 0;
@@ -608,11 +660,15 @@
         border-top-right-radius: 24px;
         background: rgba(15, 23, 42, 0.85);
         backdrop-filter: blur(20px);
-        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), height 0.3s ease;
         box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
       }
 
-      .detail-sidebar.open {
+      .detail-sidebar.open.half {
+        transform: translateY(calc(100% - 220px));
+      }
+
+      .detail-sidebar.open.full {
         transform: translateY(0);
       }
 
@@ -842,7 +898,8 @@
       border-bottom: none;
     }
 
-    .autocomplete-item:hover {
+    .autocomplete-item:hover,
+    .autocomplete-item.focused {
       background: rgba(56, 189, 248, 0.12);
     }
 
@@ -920,4 +977,58 @@
       font-weight: 600;
       color: var(--text-secondary);
       opacity: 0.85;
+    }
+
+    /* 縮放與適配浮動控制項 */
+    .zoom-controls {
+      position: absolute;
+      top: 50%;
+      left: 1.5rem;
+      transform: translateY(-50%);
+      display: flex;
+      flex-direction: column;
+      gap: 0.5rem;
+      z-index: 10;
+    }
+
+    .zoom-btn {
+      width: 36px;
+      height: 36px;
+      border-radius: 8px;
+      background: rgba(15, 23, 42, 0.75);
+      backdrop-filter: blur(8px);
+      border: 1px solid var(--panel-border);
+      color: var(--text-primary);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+      outline: none;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+    }
+
+    .zoom-btn:hover {
+      background: rgba(30, 41, 59, 0.9);
+      border-color: rgba(56, 189, 248, 0.4);
+      color: #38bdf8;
+      transform: scale(1.05);
+      box-shadow: 0 0 10px rgba(56, 189, 248, 0.3);
+    }
+
+    .zoom-btn:active {
+      transform: scale(0.95);
+    }
+
+    @media (max-width: 768px) {
+      .zoom-controls {
+        left: 0.75rem;
+        top: 35%;
+        gap: 0.6rem;
+      }
+      .zoom-btn {
+        width: 40px;
+        height: 40px;
+        border-radius: 8px;
+      }
     }

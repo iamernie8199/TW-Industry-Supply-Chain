@@ -2,14 +2,14 @@ const CACHE_NAME = 'taiwan-semiconductor-chain-v1';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=5',
+  './styles.css?v=6',
   './vendor/vis-network.min.js',
-  './company-search-data.js',
-  './company-detail-data.js',
-  './nodes-data.js',
-  './edges-data.js',
-  './data.js',
-  './app.js'
+  './company-search-data.json?v=6',
+  './company-detail-data.json?v=6',
+  './nodes-data.json?v=6',
+  './edges-data.json?v=6',
+  './data.js?v=6',
+  './app.js?v=6'
 ];
 
 self.addEventListener('install', event => {
@@ -40,7 +40,7 @@ self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
 
   event.respondWith(
-    caches.match(event.request).then(cachedResponse => {
+    caches.match(event.request, { ignoreSearch: true }).then(cachedResponse => {
       if (cachedResponse) {
         // Stale-while-revalidate: Fetch and update the cache asynchronously
         fetch(event.request).then(networkResponse => {
