@@ -38,6 +38,27 @@ let searchIndexCache = null;
 
 let detailLoadingPromise = null;
 
+function updateURLState() {
+  if (!network) return;
+  const params = new URLSearchParams(window.location.search);
+  
+  if (currentView && currentView !== 'all') {
+    params.set('view', currentView);
+  } else {
+    params.delete('view');
+  }
+  
+  const selectedNodes = network.getSelectedNodes();
+  if (selectedNodes.length > 0) {
+    params.set('company', selectedNodes[0]);
+  } else {
+    params.delete('company');
+  }
+  
+  const newRelativePathQuery = window.location.pathname + (params.toString() ? '?' + params.toString() : '');
+  history.replaceState(null, '', newRelativePathQuery);
+}
+
 function ensureCompanyDetailsLoaded() {
   if (window.companyDetails) {
     return Promise.resolve();
@@ -214,12 +235,19 @@ async function getCompanyDetails(nodeId) {
         if (event.target.classList.contains("close-btn") || event.target.closest(".close-btn")) {
           return;
         }
+        const overlay = document.getElementById("sidebar-overlay");
         if (sidebar.classList.contains("half")) {
           sidebar.classList.remove("half");
           sidebar.classList.add("full");
+          if (overlay) {
+            overlay.classList.add("active");
+          }
         } else if (sidebar.classList.contains("full")) {
           sidebar.classList.remove("full");
           sidebar.classList.add("half");
+          if (overlay) {
+            overlay.classList.remove("active");
+          }
         }
       };
       
@@ -230,19 +258,91 @@ async function getCompanyDetails(nodeId) {
         drawerHandle.addEventListener("click", toggleMobileDrawerHeight);
       }
 
-      // 預設選中台積電 node
+      // 手機端底抽屜（Bottom Sheet）上下滑動手勢監聽
+      let touchStartY = 0;
+      let touchEndY = 0;
+      
+      const handleTouchStart = (e) => {
+        touchStartY = e.touches[0].clientY;
+      };
+      
+      const handleTouchEnd = (e) => {
+        touchEndY = e.changedTouches[0].clientY;
+        const diffY = touchStartY - touchEndY; // 向上為正，向下為負
+        const threshold = 50; // 滑動觸發閾值
+        
+        if (Math.abs(diffY) > threshold) {
+          const overlay = document.getElementById("sidebar-overlay");
+          if (diffY > threshold) {
+            // 向上滑動：展開為 full
+            if (sidebar.classList.contains("half")) {
+              sidebar.classList.remove("half");
+              sidebar.classList.add("full");
+              if (overlay) overlay.classList.add("active");
+            }
+          } else {
+            // 向下滑動：若為 full 則縮至 half；若為 half 則關閉
+            if (sidebar.classList.contains("full")) {
+              sidebar.classList.remove("full");
+              sidebar.classList.add("half");
+              if (overlay) overlay.classList.remove("active");
+            } else if (sidebar.classList.contains("half")) {
+              closeSidebar();
+            }
+          }
+        }
+      };
+
+      if (sidebarHeader) {
+        sidebarHeader.addEventListener("touchstart", handleTouchStart, { passive: true });
+        sidebarHeader.addEventListener("touchend", handleTouchEnd, { passive: true });
+      }
+      if (drawerHandle) {
+        drawerHandle.addEventListener("touchstart", handleTouchStart, { passive: true });
+        drawerHandle.addEventListener("touchend", handleTouchEnd, { passive: true });
+      }
+
+      // 預設或依 URL 參數選中節點與視角
       if (initialized) {
         setTimeout(() => {
-          if (!network) {
-            return;
+          if (!network) return;
+
+          const params = new URLSearchParams(window.location.search);
+          const urlView = params.get('view');
+          const urlCompany = params.get('company');
+
+          // 1. 套用視角
+          if (urlView && VIEW_CONFIG[urlView]) {
+            switchView(urlView);
           }
-          network.selectNodes(['tsmc']);
-          showCompanyDetails('tsmc');
-          if (window.innerWidth <= 768) {
+
+          // 2. 套用選中個股
+          const targetCompany = urlCompany && nodeById.has(urlCompany) ? urlCompany : 'tsmc';
+          
+          network.selectNodes([targetCompany]);
+          showCompanyDetails(targetCompany);
+          
+          // 平滑聚焦到該節點
+          const pos = network.getPositions([targetCompany])[targetCompany];
+          if (pos) {
+            const offset = isMobileViewport() ? 120 : 0;
+            network.moveTo({
+              position: { x: pos.x, y: pos.y + offset },
+              scale: 1.15,
+              animation: {
+                duration: 500,
+                easingFunction: 'easeInOutQuad'
+              }
+            });
+          }
+
+          if (isMobileViewport() && targetCompany === 'tsmc' && !urlView) {
             requestAnimationFrame(() => {
               fitNetworkForMobile();
             });
           }
+          
+          updateURLState();
         }, 500);
       }
 
@@ -416,6 +516,11 @@ async function getCompanyDetails(nodeId) {
       network.on("dragStart", function () {
         isCanvasDragged = true;
         if (canvasDragOrZoomTimer) clearTimeout(canvasDragOrZoomTimer);
+        // 當使用者開始拖曳圖表時，自動收合搜尋鍵盤
+        const searchInput = document.getElementById("search-input");
+        if (searchInput && document.activeElement === searchInput) {
+          searchInput.blur();
+        }
       });
 
       network.on("dragEnd", function () {
@@ -432,7 +537,22 @@ async function getCompanyDetails(nodeId) {
         }, 80);
       });
 
+      network.on("stabilizationProgress", function (params) {
+        const percent = Math.round((params.iterations / params.total) * 100);
+        const loadingText = document.getElementById("loading-text");
+        if (loadingText) {
+          loadingText.innerText = `計算排版中... ${percent}%`;
+        }
+      });
+
       network.once("stabilizationIterationsDone", () => {
+        const loadingMask = document.getElementById("graph-loading-mask");
+        if (loadingMask) {
+          loadingMask.classList.add("fade-out");
+          setTimeout(() => {
+            loadingMask.style.display = 'none';
+          }, 500);
+        }
         disablePhysics();
       });
       initPhysicsControls();
@@ -521,6 +641,14 @@ async function getCompanyDetails(nodeId) {
             hideEdgeLabel(edgeId);
           }
         });
+      });
+
+      network.on("selectNode", function (params) {
+        updateURLState();
+      });
+
+      network.on("deselectNode", function (params) {
+        updateURLState();
       });
 
       network.on("click", function (params) {
@@ -830,6 +958,7 @@ async function getCompanyDetails(nodeId) {
             fitNetworkForMobile();
           });
         }
+        updateURLState();
       };
 
       if (options.switchToDedicatedView !== false) {
@@ -1039,6 +1168,13 @@ async function getCompanyDetails(nodeId) {
         });
         autocompleteList.style.display = "block";
       }
+
+      // 當使用者滾動候選清單時，自動收合虛擬鍵盤（失焦輸入框）
+      autocompleteList.addEventListener("scroll", () => {
+        if (document.activeElement === input) {
+          input.blur();
+        }
+      }, { passive: true });
     }
 
     // 側邊欄渲染與展開
@@ -1268,7 +1404,8 @@ async function getCompanyDetails(nodeId) {
       }
       const overlay = document.getElementById("sidebar-overlay");
       if (overlay && isMobileViewport()) {
-        overlay.classList.add("active");
+        // 預設為 half 狀態時，不啟用遮罩以允許縮放與移動關係圖
+        overlay.classList.remove("active");
       }
     }
 
@@ -1279,11 +1416,15 @@ async function getCompanyDetails(nodeId) {
       if (overlay) {
         overlay.classList.remove("active");
       }
+      if (network) {
+        network.unselectAll();
+      }
       if (isMobileViewport()) {
         requestAnimationFrame(() => {
           fitNetworkForMobile();
         });
       }
+      updateURLState();
     }
 
 
@@ -1554,6 +1695,8 @@ async function getCompanyDetails(nodeId) {
           fitNetworkForMobile();
         });
       }
+
+      updateURLState();
     }
 
 function zoomGraph(scaleFactor) {

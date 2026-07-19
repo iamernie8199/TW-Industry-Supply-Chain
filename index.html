@@ -6,7 +6,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, minimum-scale=1.0, maximum-scale=5.0">
   <title>台股半導體產業鏈上下游關係圖</title>
 
-  <link rel="stylesheet" href="./styles.css?v=5">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Outfit:wght@600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="./styles.css?v=12">
   <script defer src="./vendor/vis-network.min.js"></script>
   <script>
     if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
@@ -38,6 +41,12 @@
 
   <main>
     <div id="network-container"></div>
+
+    <!-- 圖表加載進度條遮罩 -->
+    <div id="graph-loading-mask">
+      <div class="loading-spinner"></div>
+      <div id="loading-text">計算排版中... 0%</div>
+    </div>
 
     <!-- 縮放與重置浮動控制按鈕 -->
     <div class="zoom-controls">
@@ -217,8 +226,8 @@
     </div>
   </main>
 
-  <script defer src="./data.js?v=6"></script>
-  <script defer src="./app.js?v=6"></script>
+  <script defer src="./data.js?v=12"></script>
+  <script defer src="./app.js?v=12"></script>
 </body>
 
 </html>

@@ -1,15 +1,15 @@
-const CACHE_NAME = 'taiwan-semiconductor-chain-v1';
+const CACHE_NAME = 'taiwan-semiconductor-chain-v8';
 const ASSETS = [
   './',
   './index.html',
-  './styles.css?v=6',
+  './styles.css?v=12',
   './vendor/vis-network.min.js',
   './company-search-data.json?v=6',
   './company-detail-data.json?v=6',
   './nodes-data.json?v=6',
   './edges-data.json?v=6',
-  './data.js?v=6',
-  './app.js?v=6'
+  './data.js?v=12',
+  './app.js?v=12'
 ];
 
 self.addEventListener('install', event => {

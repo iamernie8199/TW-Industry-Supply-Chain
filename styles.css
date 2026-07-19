@@ -135,6 +135,50 @@
       touch-action: none;
     }
 
+    /* 圖表加載進度條遮罩 */
+    #graph-loading-mask {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: rgba(15, 23, 42, 0.85);
+      backdrop-filter: blur(8px);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+      transition: opacity 0.5s ease;
+    }
+
+    #graph-loading-mask.fade-out {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .loading-spinner {
+      width: 40px;
+      height: 40px;
+      border: 3px solid rgba(56, 189, 248, 0.2);
+      border-top: 3px solid #38bdf8;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-bottom: 1rem;
+    }
+
+    #loading-text {
+      font-size: 0.9rem;
+      color: #94a3b8;
+      font-weight: 500;
+      letter-spacing: 0.05em;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
     .detail-sidebar {
       width: 420px;
       background: var(--panel-bg);
@@ -716,7 +760,7 @@
         bottom: 0.75rem;
         left: 0.75rem;
         right: auto;
-        max-width: 140px;
+        max-width: 150px; /* 稍微放寬，避免特定小螢幕字元截斷 */
         padding: 0.45rem 0.6rem;
         grid-template-columns: repeat(2, 1fr);
         gap: 0.25rem 0.4rem;
@@ -725,11 +769,13 @@
         border: 1px solid var(--panel-border);
         border-radius: 12px;
         box-shadow: 0 4px 20px rgba(0, 0, 0, 0.3);
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
       }
 
       .legend-item {
         font-size: 0.65rem;
         gap: 0.25rem;
+        padding: 0.35rem 0.25rem; /* 增加上下邊距擴大觸控區域 */
       }
 
       /* 行動端工具箱 (Details/Summary) */
@@ -741,6 +787,75 @@
         max-width: 45vw;
         gap: 0;
         pointer-events: auto;
+        transition: transform 0.4s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.3s ease;
+      }
+
+      /* 當側邊欄在手機端以 half 開啟時，將圖例與控制面板上移，避免被抽屜遮擋 */
+      main:has(.detail-sidebar.open.half) .legend-panel {
+        transform: translateY(-220px);
+      }
+      main:has(.detail-sidebar.open.half) .control-panel {
+        transform: translateY(-220px);
+      }
+
+      /* 當側邊欄以 full 展開時，淡出圖例與控制面板，聚焦於個股詳情 */
+      main:has(.detail-sidebar.open.full) .legend-panel {
+        opacity: 0;
+        pointer-events: none;
+      }
+      main:has(.detail-sidebar.open.full) .control-panel {
+        opacity: 0;
+        pointer-events: none;
+      }
+
+      /* 當側邊欄在手機端以 half 半開時，隱藏詳細定位欄位，避免雙重滾動衝突 */
+      .detail-sidebar.half .info-section {
+        display: none !important;
+      }
+
+      /* 當搜尋輸入框聚焦時，將控制面板轉化為頂部全螢幕搜尋條，避免虛擬鍵盤遮擋 */
+      .control-panel:has(.search-input:focus) {
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: auto;
+        width: 100vw;
+        max-width: 100vw;
+        z-index: 2000;
+        transform: none !important; /* 忽略抽屜開啟時的位移 */
+        padding: 0.75rem;
+        background: rgba(15, 23, 42, 0.98);
+        backdrop-filter: blur(20px);
+        border-radius: 0;
+        border: none;
+        border-bottom: 1px solid var(--panel-border);
+      }
+
+      .control-panel:has(.search-input:focus) .mobile-control-toggle {
+        width: 100%;
+        max-width: 100%;
+        background: transparent;
+        border: none;
+        box-shadow: none;
+      }
+
+      /* 隱藏重力面板，專注於搜尋 */
+      .control-panel:has(.search-input:focus) .physics-panel {
+        display: none;
+      }
+
+      /* 調整自動完成清單在大螢幕覆蓋時的定位 */
+      .control-panel:has(.search-input:focus) .autocomplete-list {
+        position: fixed;
+        top: 56px; /* 搜尋框高度 */
+        left: 0;
+        right: 0;
+        max-height: calc(100vh - 56px - 280px); /* 扣除搜尋框與概估鍵盤高度 */
+        border-radius: 0 0 16px 16px;
+        border: none;
+        border-bottom: 1px solid var(--panel-border);
+        background: rgba(15, 23, 42, 0.98);
       }
 
       .mobile-control-toggle {
@@ -1030,5 +1145,54 @@
         width: 40px;
         height: 40px;
         border-radius: 8px;
+      }
+    }
+
+    /* 手機端橫螢幕（Landscape Mode）自適應排版 */
+    @media (max-width: 915px) and (orientation: landscape) {
+      /* 側邊欄改為右側滑出分割面板，高度 100% */
+      .detail-sidebar {
+        width: 280px;
+        height: 100%;
+        top: 0;
+        bottom: auto;
+        left: auto;
+        right: 0;
+        transform: translateX(100%);
+        border-top: none;
+        border-left: 1px solid var(--panel-border);
+        border-top-left-radius: 16px;
+        border-bottom-left-radius: 16px;
+      }
+
+      /* 側邊欄打開時（不論 half 還是 full），在橫屏下一律以 translateX(0) 完全展開 */
+      .detail-sidebar.open.half,
+      .detail-sidebar.open.full {
+        transform: translateX(0);
+      }
+
+      /* 橫屏時高度較小但側邊欄高度為 100%，允許內容垂直滾動，故正常顯示細節區塊 */
+      .detail-sidebar.half .info-section {
+        display: block !important;
+      }
+
+      /* 橫屏側欄不需要拉伸把手 */
+      .drawer-handle {
+        display: none !important;
+      }
+
+      /* 側邊欄打開時，避免右下角控制面板與其重疊，一律向左平移 280px + 16px，取消 Y 軸位移 */
+      main:has(.detail-sidebar.open) .control-panel,
+      main:has(.detail-sidebar.open.half) .control-panel,
+      main:has(.detail-sidebar.open.full) .control-panel {
+        transform: translateX(calc(-280px - 1rem)) !important;
+      }
+      main:has(.detail-sidebar.open.half) .control-panel:has(.search-input:focus) {
+        transform: translateX(calc(-280px - 1rem)) !important;
+      }
+
+      /* 橫屏狀態下，取消圖例半開時 Y 軸方向的上移，以防跑出螢幕 */
+      main:has(.detail-sidebar.open.half) .legend-panel {
+        transform: none !important;
       }
     }
